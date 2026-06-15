@@ -1,0 +1,363 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Jogo da Memória Festivo</title>
+    <script src="https://cdn.tailwindcss.com"></script>
+    <link href="https://fonts.googleapis.com/css2?family=Poppins:wght@400;600;800&display=swap" rel="stylesheet">
+    <style>
+        body {
+            font-family: 'Poppins', sans-serif;
+            background: linear-gradient(135deg, #2e1065 0%, #7c3aed 50%, #db2777 100%);
+            min-height: 100vh;
+        }
+
+        /* Efeito de Virar a Carta */
+        .card {
+            perspective: 1000px;
+            cursor: pointer;
+            -webkit-tap-highlight-color: transparent;
+        }
+
+        .card-inner {
+            position: relative;
+            width: 100%;
+            height: 100%;
+            text-align: center;
+            transition: transform 0.6s;
+            transform-style: preserve-3d;
+        }
+
+        .card.flipped .card-inner {
+            transform: rotateY(180deg);
+        }
+
+        .card.matched .card-inner {
+            transform: rotateY(180deg);
+            animation: pulse 0.5s ease-in-out;
+        }
+
+        .card-front, .card-back {
+            position: absolute;
+            width: 100%;
+            height: 100%;
+            -webkit-backface-visibility: hidden;
+            backface-visibility: hidden;
+            border-radius: 1rem;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            box-shadow: 0 4px 6px -1px rgba(0, 0, 0, 0.1), 0 2px 4px -1px rgba(0, 0, 0, 0.06);
+        }
+
+        .card-front {
+            background-color: white;
+            color: #111;
+            transform: rotateY(180deg);
+            font-size: 2.5rem;
+            border: 2px solid #fbbf24; /* Borda dourada */
+        }
+
+        .card-back {
+            background: linear-gradient(45deg, #f59e0b, #fbbf24);
+            color: white;
+            font-size: 2rem;
+            border: 2px solid rgba(255,255,255,0.3);
+        }
+
+        @keyframes pulse {
+            0% { transform: rotateY(180deg) scale(1); }
+            50% { transform: rotateY(180deg) scale(1.1); }
+            100% { transform: rotateY(180deg) scale(1); }
+        }
+
+        /* Confetti Canvas */
+        #confetti-canvas {
+            position: fixed;
+            top: 0;
+            left: 0;
+            width: 100%;
+            height: 100%;
+            pointer-events: none;
+            z-index: 50;
+        }
+    </style>
+</head>
+<body class="flex flex-col items-center justify-center p-4">
+
+    <!-- Header -->
+    <div class="text-center mb-6 text-white w-full max-w-md">
+        <h1 class="text-3xl md:text-4xl font-extrabold mb-2 drop-shadow-lg">
+            Memória Festiva <span class="inline-block animate-bounce">✨</span>
+        </h1>
+        <div class="flex justify-between bg-white/10 backdrop-blur-sm rounded-xl p-4 border border-white/20">
+            <div class="text-center">
+                <p class="text-xs uppercase tracking-wider opacity-80">Jogadas</p>
+                <p id="moves" class="text-2xl font-bold">0</p>
+            </div>
+            <div class="text-center">
+                <p class="text-xs uppercase tracking-wider opacity-80">Tempo</p>
+                <p id="timer" class="text-2xl font-bold">00:00</p>
+            </div>
+            <div class="flex items-center">
+                <button onclick="restartGame()" class="bg-yellow-400 hover:bg-yellow-500 text-purple-900 p-2 rounded-full transition-colors shadow-lg" aria-label="Reiniciar">
+                    <svg xmlns="http://www.w3.org/2000/svg" class="h-6 w-6" fill="none" viewBox="0 0 24 24" stroke="currentColor">
+                        <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M4 4v5h.582m15.356 2A8.001 8.001 0 004.582 9m0 0H9m11 11v-5h-.581m0 0a8.003 8.003 0 01-15.357-2m15.357 2H15" />
+                    </svg>
+                </button>
+            </div>
+        </div>
+    </div>
+
+    <!-- Game Board -->
+    <div id="game-board" class="grid grid-cols-2 sm:grid-cols-5 gap-3 w-full max-w-2xl mx-auto">
+        <!-- Cards serão geradas via JS -->
+    </div>
+
+    <!-- Modal de Vitória -->
+    <div id="win-modal" class="fixed inset-0 flex items-center justify-center bg-black/80 z-40 hidden opacity-0 transition-opacity duration-300">
+        <div class="bg-white rounded-3xl p-8 max-w-sm w-full mx-4 text-center transform scale-95 transition-transform duration-300" id="win-content">
+            <div class="text-6xl mb-4">🏆</div>
+            <h2 class="text-3xl font-bold text-purple-600 mb-2">Parabéns!</h2>
+            <p class="text-gray-600 mb-6">Você completou a festa!</p>
+            
+            <div class="grid grid-cols-2 gap-4 mb-6">
+                <div class="bg-purple-50 p-3 rounded-lg">
+                    <p class="text-xs text-gray-500 uppercase">Tempo</p>
+                    <p id="final-time" class="text-xl font-bold text-purple-700">-</p>
+                </div>
+                <div class="bg-purple-50 p-3 rounded-lg">
+                    <p class="text-xs text-gray-500 uppercase">Jogadas</p>
+                    <p id="final-moves" class="text-xl font-bold text-purple-700">-</p>
+                </div>
+            </div>
+
+            <button onclick="restartGame()" class="w-full bg-gradient-to-r from-purple-600 to-pink-600 text-white font-bold py-3 px-6 rounded-xl shadow-lg hover:shadow-xl hover:scale-105 transition-all">
+                Jogar Novamente 🥳
+            </button>
+        </div>
+    </div>
+
+    <canvas id="confetti-canvas"></canvas>
+
+    <script>
+        // Configuração do Jogo
+        const emojis = ['🥳', '✨', '🎉', '🎊', '💃🏼'];
+        let gameCards = [];
+        let flippedCards = [];
+        let matchedPairs = 0;
+        let moves = 0;
+        let timerInterval;
+        let seconds = 0;
+        let isLocked = false;
+        let gameStarted = false;
+
+        const gameBoard = document.getElementById('game-board');
+        const movesElement = document.getElementById('moves');
+        const timerElement = document.getElementById('timer');
+        const winModal = document.getElementById('win-modal');
+        const winContent = document.getElementById('win-content');
+
+        // Inicialização
+        function initGame() {
+            // Duplicar emojis para criar pares
+            gameCards = [...emojis, ...emojis];
+            // Embaralhar
+            gameCards.sort(() => Math.random() - 0.5);
+            
+            // Limpar tabuleiro
+            gameBoard.innerHTML = '';
+            
+            // Criar cartas
+            gameCards.forEach((emoji, index) => {
+                const card = document.createElement('div');
+                card.classList.add('card', 'aspect-square');
+                card.dataset.emoji = emoji;
+                card.dataset.index = index;
+                
+                card.innerHTML = `
+                    <div class="card-inner">
+                        <div class="card-back">
+                            <span>?</span>
+                        </div>
+                        <div class="card-front">
+                            ${emoji}
+                        </div>
+                    </div>
+                `;
+                
+                card.addEventListener('click', flipCard);
+                gameBoard.appendChild(card);
+            });
+        }
+
+        function startTimer() {
+            if (!gameStarted) {
+                gameStarted = true;
+                timerInterval = setInterval(() => {
+                    seconds++;
+                    const mins = Math.floor(seconds / 60).toString().padStart(2, '0');
+                    const secs = (seconds % 60).toString().padStart(2, '0');
+                    timerElement.innerText = `${mins}:${secs}`;
+                }, 1000);
+            }
+        }
+
+        function flipCard() {
+            if (isLocked) return;
+            if (this === flippedCards[0]) return; // Não pode clicar na mesma carta duas vezes
+
+            // Iniciar timer no primeiro clique
+            if (!gameStarted) startTimer();
+
+            this.classList.add('flipped');
+            flippedCards.push(this);
+
+            if (flippedCards.length === 2) {
+                checkForMatch();
+                incrementMoves();
+            }
+        }
+
+        function incrementMoves() {
+            moves++;
+            movesElement.innerText = moves;
+        }
+
+        function checkForMatch() {
+            isLocked = true;
+            const [card1, card2] = flippedCards;
+            const match = card1.dataset.emoji === card2.dataset.emoji;
+
+            if (match) {
+                disableCards();
+            } else {
+                unflipCards();
+            }
+        }
+
+        function disableCards() {
+            flippedCards.forEach(card => card.classList.add('matched'));
+            matchedPairs++;
+            flippedCards = [];
+            isLocked = false;
+
+            if (matchedPairs === emojis.length) {
+                setTimeout(endGame, 500);
+            }
+        }
+
+        function unflipCards() {
+            setTimeout(() => {
+                flippedCards.forEach(card => card.classList.remove('flipped'));
+                flippedCards = [];
+                isLocked = false;
+            }, 1000);
+        }
+
+        function endGame() {
+            clearInterval(timerInterval);
+            document.getElementById('final-time').innerText = timerElement.innerText;
+            document.getElementById('final-moves').innerText = moves;
+            
+            // Mostrar modal
+            winModal.classList.remove('hidden');
+            // Timeout pequeno para permitir a transição CSS
+            setTimeout(() => {
+                winModal.classList.remove('opacity-0');
+                winContent.classList.remove('scale-95');
+                winContent.classList.add('scale-100');
+            }, 10);
+
+            fireConfetti();
+        }
+
+        function restartGame() {
+            // Resetar variáveis
+            matchedPairs = 0;
+            moves = 0;
+            seconds = 0;
+            isLocked = false;
+            gameStarted = false;
+            flippedCards = [];
+            clearInterval(timerInterval);
+
+            // Resetar UI
+            movesElement.innerText = '0';
+            timerElement.innerText = '00:00';
+            
+            // Esconder modal
+            winModal.classList.add('opacity-0');
+            winContent.classList.add('scale-95');
+            setTimeout(() => {
+                winModal.classList.add('hidden');
+            }, 300);
+
+            initGame();
+        }
+
+        // Lógica simples de Confetti
+        function fireConfetti() {
+            const canvas = document.getElementById('confetti-canvas');
+            const ctx = canvas.getContext('2d');
+            canvas.width = window.innerWidth;
+            canvas.height = window.innerHeight;
+
+            const pieces = [];
+            const colors = ['#fde047', '#a855f7', '#ec4899', '#ffffff'];
+
+            for (let i = 0; i < 150; i++) {
+                pieces.push({
+                    x: Math.random() * canvas.width,
+                    y: Math.random() * canvas.height - canvas.height,
+                    rotation: Math.random() * 360,
+                    scale: Math.random() * 0.5 + 0.5,
+                    color: colors[Math.floor(Math.random() * colors.length)],
+                    speed: Math.random() * 3 + 2,
+                    drift: Math.random() * 2 - 1
+                });
+            }
+
+            function animate() {
+                ctx.clearRect(0, 0, canvas.width, canvas.height);
+                let activePieces = 0;
+
+                pieces.forEach(p => {
+                    p.y += p.speed;
+                    p.x += p.drift;
+                    p.rotation += p.speed;
+
+                    if (p.y < canvas.height) {
+                        activePieces++;
+                        ctx.save();
+                        ctx.translate(p.x, p.y);
+                        ctx.rotate(p.rotation * Math.PI / 180);
+                        ctx.fillStyle = p.color;
+                        ctx.fillRect(-5 * p.scale, -5 * p.scale, 10 * p.scale, 10 * p.scale);
+                        ctx.restore();
+                    }
+                });
+
+                if (activePieces > 0) {
+                    requestAnimationFrame(animate);
+                } else {
+                    ctx.clearRect(0, 0, canvas.width, canvas.height);
+                }
+            }
+            animate();
+        }
+
+        // Ajustar canvas no resize
+        window.addEventListener('resize', () => {
+            const canvas = document.getElementById('confetti-canvas');
+            canvas.width = window.innerWidth;
+            canvas.height = window.innerHeight;
+        });
+
+        // Iniciar
+        initGame();
+
+    </script>
+</body>
+</html>
